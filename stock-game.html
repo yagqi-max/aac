@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+<title>K线交易 - A股模拟</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: #0d1117;
+  color: #c9d1d9;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#app {
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Top bar */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: #161b22;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+}
+.top-bar .title { font-size: 15px; font-weight: 700; color: #f0f6fc; }
+.top-bar .day-badge {
+  font-size: 12px;
+  background: #21262d;
+  padding: 3px 10px;
+  border-radius: 10px;
+  color: #8b949e;
+}
+.top-bar .net-badge {
+  font-size: 13px;
+  font-weight: 700;
+}
+.top-bar .net-badge.up { color: #f85149; }
+.top-bar .net-badge.down { color: #3fb950; }
+/* A-share: red=up, green=down — I'll use A-share convention: 红涨绿跌 */
+
+/* Stats row */
+.stats-row {
+  display: flex;
+  gap: 1px;
+  background: #21262d;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+}
+.stat-cell {
+  flex: 1;
+  text-align: center;
+  padding: 8px 4px;
+  background: #161b22;
+}
+.stat-cell .sv { font-size: 16px; font-weight: 700; }
+.stat-cell .sv.red { color: #f85149; }
+.stat-cell .sv.green { color: #3fb950; }
+.stat-cell .sv.white { color: #f0f6fc; }
+.stat-cell .sl { font-size: 10px; color: #8b949e; margin-top: 2px; }
+
+/* Chart area */
+.chart-container {
+  flex-shrink: 0;
+  background: #161b22;
+  border-bottom: 1px solid #21262d;
+  position: relative;
+  padding: 8px 4px 4px 4px;
+}
+.chart-container canvas {
+  width: 100%;
+  height: 260px;
+  display: block;
+}
+.chart-legend {
+  display: flex;
+  gap: 12px;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: #8b949e;
+}
+.chart-legend span { display: flex; align-items: center; gap: 3px; }
+.chart-legend .dot {
+  width: 8px; height: 8px; border-radius: 2px;
+}
+.chart-legend .dot.ma5 { background: #f0c060; }
+.chart-legend .dot.ma10 { background: #f06292; }
+.chart-legend .dot.ma20 { background: #64b5f6; }
+
+/* Current price strip */
+.price-strip {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  background: #161b22;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+}
+.price-strip .big-price { font-size: 28px; font-weight: 800; }
+.price-strip .big-price.red { color: #f85149; }
+.price-strip .big-price.green { color: #3fb950; }
+.price-strip .change-info { font-size: 13px; }
+.price-strip .change-info.red { color: #f85149; }
+.price-strip .change-info.green { color: #3fb950; }
+.price-strip .ohlc { margin-left: auto; font-size: 11px; color: #8b949e; text-align: right; line-height: 1.5; }
+.price-strip .ohlc span { display: inline-block; width: 36px; text-align: right; }
+
+/* Hold info */
+.hold-strip {
+  display: flex;
+  padding: 8px 14px;
+  background: #161b22;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+  font-size: 12px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.hold-item { display: flex; flex-direction: column; }
+.hold-item .hv { font-weight: 700; font-size: 14px; }
+.hold-item .hv.red { color: #f85149; }
+.hold-item .hv.green { color: #3fb950; }
+.hold-item .hl { font-size: 10px; color: #8b949e; }
+.hold-locked {
+  font-size: 11px;
+  color: #d2991d;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* Trade buttons */
+.trade-section {
+  padding: 10px 14px;
+  background: #161b22;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+}
+.trade-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.trade-row:last-child { margin-bottom: 0; }
+.trade-label {
+  width: 32px;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.trade-label.buy-label { color: #f85149; }
+.trade-label.sell-label { color: #3fb950; }
+.trade-btn {
+  flex: 1;
+  padding: 10px 6px;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  background: #21262d;
+  color: #c9d1d9;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.1s;
+  white-space: nowrap;
+}
+.trade-btn:active { transform: scale(0.96); }
+.trade-btn.buy-btn { border-color: #f8514940; }
+.trade-btn.buy-btn:active { background: #f8514920; border-color: #f85149; }
+.trade-btn.sell-btn { border-color: #3fb95040; }
+.trade-btn.sell-btn:active { background: #3fb95020; border-color: #3fb950; }
+.trade-btn:disabled { opacity: 0.3; pointer-events: none; }
+.trade-btn .sub { font-size: 10px; color: #8b949e; display: block; }
+
+/* Next day button */
+.action-bar {
+  padding: 8px 14px;
+  background: #161b22;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+  display: flex;
+  gap: 8px;
+}
+.btn-next {
+  flex: 1;
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.1s;
+}
+.btn-next:active { transform: scale(0.97); }
+.btn-next.primary {
+  background: #1f6feb;
+  color: #fff;
+}
+.btn-next.fast {
+  background: #21262d;
+  color: #8b949e;
+  border: 1px solid #30363d;
+  font-size: 13px;
+}
+
+/* Scrollable log */
+.log-section {
+  flex: 1;
+  overflow-y: auto;
+  background: #161b22;
+  -webkit-overflow-scrolling: touch;
+}
+.log-section .section-title {
+  padding: 10px 14px 6px;
+  font-size: 12px;
+  color: #8b949e;
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  background: #161b22;
+  z-index: 1;
+}
+.log-item {
+  padding: 6px 14px;
+  font-size: 11px;
+  border-bottom: 1px solid #21262d20;
+  display: flex;
+  justify-content: space-between;
+  color: #8b949e;
+}
+.log-item .buy-tag { color: #f85149; font-weight: 600; }
+.log-item .sell-tag { color: #3fb950; font-weight: 600; }
+
+/* Overlay */
+.overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100; padding: 20px;
+}
+.overlay-box {
+  background: #161b22; border: 2px solid;
+  border-radius: 16px; padding: 28px 24px;
+  text-align: center; max-width: 340px; width: 100%;
+}
+.overlay-box.win { border-color: #f0c060; }
+.overlay-box.lose { border-color: #f85149; }
+.overlay-box h2 { font-size: 24px; margin-bottom: 4px; }
+.overlay-box .sub { font-size: 13px; color: #8b949e; margin-bottom: 16px; }
+.overlay-box .ostats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+.overlay-box .ostat { background: #21262d; padding: 10px; border-radius: 8px; }
+.overlay-box .ostat .on { font-size: 18px; font-weight: 700; color: #f0f6fc; }
+.overlay-box .ostat .ol { font-size: 10px; color: #8b949e; }
+.overlay-box button {
+  padding: 12px 28px; border: none; border-radius: 8px;
+  font-size: 15px; font-weight: 700; cursor: pointer;
+  background: #1f6feb; color: #fff;
+}
+
+/* Alert strip */
+.alert-strip {
+  margin: 0; padding: 6px 14px;
+  font-size: 11px; text-align: center;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.alert-strip.limit-up { background: #f8514920; color: #f85149; }
+.alert-strip.limit-down { background: #3fb95020; color: #3fb950; }
+.alert-strip.warning { background: #d2991d20; color: #d2991d; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Top bar -->
+  <div class="top-bar">
+    <span class="title">📊 A股指数</span>
+    <span class="day-badge" id="day-badge">第 1 天</span>
+    <span class="net-badge" id="net-badge">¥100,000</span>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-row">
+    <div class="stat-cell">
+      <div class="sl">现金</div>
+      <div class="sv white" id="cash">100,000</div>
+    </div>
+    <div class="stat-cell">
+      <div class="sl">持仓市值</div>
+      <div class="sv white" id="holding-val">0</div>
+    </div>
+    <div class="stat-cell">
+      <div class="sl">总盈亏</div>
+      <div class="sv white" id="total-pnl">0</div>
+    </div>
+  </div>
+
+  <!-- Alert strip -->
+  <div class="alert-strip" id="alert-strip" style="display:none"></div>
+
+  <!-- Chart -->
+  <div class="chart-container">
+    <canvas id="chart"></canvas>
+    <div class="chart-legend">
+      <span><span class="dot ma5"></span>MA5</span>
+      <span><span class="dot ma10"></span>MA10</span>
+      <span><span class="dot ma20"></span>MA20</span>
+    </div>
+  </div>
+
+  <!-- Price strip -->
+  <div class="price-strip" id="price-strip">
+    <span class="big-price green" id="cur-price">3000.00</span>
+    <span class="change-info green" id="change-info">+0.00 (+0.00%)</span>
+    <span class="ohlc">
+      开 <span id="o-price">3000.00</span><br>
+      高 <span id="h-price">3000.00</span> 低 <span id="l-price">3000.00</span>
+    </span>
+  </div>
+
+  <!-- Holding -->
+  <div class="hold-strip" id="hold-strip">
+    <div class="hold-item">
+      <span class="hl">持仓</span>
+      <span class="hv white" id="hold-shares">0 股</span>
+    </div>
+    <div class="hold-item">
+      <span class="hl">可用</span>
+      <span class="hv white" id="avail-shares">0 股</span>
+    </div>
+    <div class="hold-item">
+      <span class="hl">成本价</span>
+      <span class="hv white" id="avg-cost">-</span>
+    </div>
+    <div class="hold-item">
+      <span class="hl">持仓盈亏</span>
+      <span class="hv white" id="hold-pnl">-</span>
+    </div>
+    <span class="hold-locked" id="locked-hint" style="display:none">🔒 T+1: <b id="locked-shares">0</b>股今日买入</span>
+  </div>
+
+  <!-- Trade buttons -->
+  <div class="trade-section">
+    <div class="trade-row">
+      <span class="trade-label buy-label">买入</span>
+      <button class="trade-btn buy-btn" onclick="doTrade('buy', 2)">1/2仓<span class="sub" id="buy-half-sub">≈0股</span></button>
+      <button class="trade-btn buy-btn" onclick="doTrade('buy', 3)">1/3仓<span class="sub" id="buy-third-sub">≈0股</span></button>
+      <button class="trade-btn buy-btn" onclick="doTrade('buy', 5)">1/5仓<span class="sub" id="buy-fifth-sub">≈0股</span></button>
+    </div>
+    <div class="trade-row">
+      <span class="trade-label sell-label">卖出</span>
+      <button class="trade-btn sell-btn" onclick="doTrade('sell', 2)">1/2仓<span class="sub" id="sell-half-sub">≈0股</span></button>
+      <button class="trade-btn sell-btn" onclick="doTrade('sell', 3)">1/3仓<span class="sub" id="sell-third-sub">≈0股</span></button>
+      <button class="trade-btn sell-btn" onclick="doTrade('sell', 5)">1/5仓<span class="sub" id="sell-fifth-sub">≈0股</span></button>
+    </div>
+  </div>
+
+  <!-- Action -->
+  <div class="action-bar">
+    <button class="btn-next primary" onclick="nextDay()">▶ 下一交易日</button>
+    <button class="btn-next fast" onclick="nextDays(5)">快进5天</button>
+  </div>
+
+  <!-- Log -->
+  <div class="log-section" id="log-section">
+    <div class="section-title">📜 交易记录</div>
+    <div id="log-list"></div>
+  </div>
+
+  <!-- Overlay -->
+  <div class="overlay" id="overlay" style="display:none"></div>
+</div>
+
+<script>
+// ==================== GAME ENGINE ====================
+const INITIAL_CASH = 100000;
+const WIN_TARGET = 500000;
+const LOSE_THRESHOLD = 30000;
+const DAILY_LIMIT = 0.10;     // ±10% daily limit
+const STAMP_TAX = 0.001;      // 0.1% 印花税 on sell
+const INITIAL_PRICE = 3000;   // Starting index level
+const MAX_CANDLES = 120;      // Max candles kept
+
+// A-share simulation parameters
+const TREND_MOMENTUM = 0.65;  // Probability of continuing trend
+const VOL_CLUSTER = 0.15;     // Chance of entering high-vol regime
+const MEAN_REVERSION = 0.002; // Daily mean reversion strength
+const GAP_OPEN_PROB = 0.25;   // Chance of gap open
+const LIMIT_HIT_PROB = 0.04;  // Base chance of hitting limit
+
+let state = {
+  cash: INITIAL_CASH,
+  day: 1,
+  candles: [],          // [{o, h, l, c, vol}]
+  shares: 0,            // Total shares held
+  availShares: 0,       // Shares available to sell (not T+1 locked)
+  todayBought: 0,       // Shares bought today (locked)
+  avgCost: 0,           // Average cost basis
+  history: [],          // Trade log
+  gameOver: false,
+  gameResult: null,     // 'win' | 'lose'
+  volRegime: false,     // High volatility regime
+  trendBias: 0,         // Current trend bias (-1 to 1)
+  consecutiveUp: 0,     // Consecutive up days
+  consecutiveDown: 0,   // Consecutive down days
+};
+
+function initGame() {
+  const o = INITIAL_PRICE;
+  const h = o * 1.008;
+  const l = o * 0.995;
+  const c = o * 1.003;
+  state.candles = [{ o, h, l, c, vol: 150000 + Math.random() * 50000 }];
+  // Generate some initial history for chart context
+  let price = INITIAL_PRICE;
+  for (let i = 0; i < 25; i++) {
+    const change = (Math.random() - 0.48) * 0.02;
+    const co = price;
+    const cc = co * (1 + change);
+    const ch = Math.max(co, cc) * (1 + Math.random() * 0.015);
+    const cl = Math.min(co, cc) * (1 - Math.random() * 0.015);
+    state.candles.push({ o: +co.toFixed(2), h: +ch.toFixed(2), l: +cl.toFixed(2), c: +cc.toFixed(2), vol: 120000 + Math.random() * 80000 });
+    price = cc;
+  }
+  state.cash = INITIAL_CASH;
+  state.day = 1;
+  state.shares = 0;
+  state.availShares = 0;
+  state.todayBought = 0;
+  state.avgCost = 0;
+  state.history = [];
+  state.gameOver = false;
+  state.gameResult = null;
+  state.volRegime = false;
+  state.trendBias = 0;
+  state.consecutiveUp = 0;
+  state.consecutiveDown = 0;
+  hideAlert();
+  renderAll();
+}
+
+function lastCandle() { return state.candles[state.candles.length - 1]; }
+function prevCandle() { return state.candles.length >= 2 ? state.candles[state.candles.length - 2] : null; }
+function curPrice() { return lastCandle().c; }
+function netWorth() { return state.cash + state.shares * curPrice(); }
+function holdingValue() { return state.shares * curPrice(); }
+function totalPnl() { return netWorth() - INITIAL_CASH; }
+function holdPnl() { return state.shares > 0 ? (curPrice() - state.avgCost) * state.shares : 0; }
+
+// ==================== A-SHARE MARKET SIMULATION ====================
+
+function simulateDay() {
+  if (state.gameOver) return;
+
+  const prev = lastCandle();
+  const prevClose = prev.c;
+
+  // Volatility regime switching
+  if (Math.random() < VOL_CLUSTER) state.volRegime = !state.volRegime;
+  const baseVol = state.volRegime ? 0.025 : 0.012;
+
+  // Trend momentum — A-shares are very trendy
+  const prev2 = state.candles.length >= 2 ? state.candles[state.candles.length - 2] : null;
+  if (prev2) {
+    const prevReturn = (prev.c - prev2.c) / prev2.c;
+    if (prevReturn > 0.005) {
+      state.consecutiveUp++;
+      state.consecutiveDown = 0;
+      state.trendBias = Math.min(1, state.consecutiveUp * 0.15);
+    } else if (prevReturn < -0.005) {
+      state.consecutiveDown++;
+      state.consecutiveUp = 0;
+      state.trendBias = Math.max(-1, -state.consecutiveDown * 0.15);
+    } else {
+      state.trendBias *= 0.7; // fade
+    }
+  }
+
+  // Random component + trend
+  let dailyReturn = (Math.random() - 0.46) * baseVol; // slight upward bias
+  dailyReturn += state.trendBias * baseVol * 0.8;
+
+  // Mean reversion when far from start
+  const distFromStart = (prevClose - INITIAL_PRICE) / INITIAL_PRICE;
+  dailyReturn -= distFromStart * MEAN_REVERSION;
+
+  // Apply daily limit
+  dailyReturn = Math.max(-DAILY_LIMIT, Math.min(DAILY_LIMIT, dailyReturn));
+
+  // Gap open (common in A-shares)
+  let openPrice = prevClose;
+  if (Math.random() < GAP_OPEN_PROB) {
+    const gapSize = (Math.random() - 0.45) * baseVol * 1.5;
+    openPrice = prevClose * (1 + gapSize);
+    openPrice = Math.max(prevClose * (1 - DAILY_LIMIT), Math.min(prevClose * (1 + DAILY_LIMIT), openPrice));
+  }
+
+  // Compute close
+  let closePrice = openPrice * (1 + dailyReturn);
+  closePrice = Math.max(prevClose * (1 - DAILY_LIMIT), Math.min(prevClose * (1 + DAILY_LIMIT), closePrice));
+
+  // Intraday high/low
+  const intradayRange = Math.abs(closePrice - openPrice) + baseVol * prevClose * Math.random();
+  let highPrice = Math.max(openPrice, closePrice) + intradayRange * Math.random() * 0.5;
+  let lowPrice = Math.min(openPrice, closePrice) - intradayRange * Math.random() * 0.5;
+  highPrice = Math.max(openPrice, closePrice, Math.min(highPrice, prevClose * (1 + DAILY_LIMIT)));
+  lowPrice = Math.min(openPrice, closePrice, Math.max(lowPrice, prevClose * (1 - DAILY_LIMIT)));
+
+  // Random chance of hitting limit (more likely in trending markets)
+  const limitHitChance = LIMIT_HIT_PROB + Math.abs(state.trendBias) * 0.08;
+  if (Math.random() < limitHitChance && Math.abs(dailyReturn) > 0.06) {
+    if (dailyReturn > 0) {
+      closePrice = prevClose * (1 + DAILY_LIMIT);
+      highPrice = closePrice;
+    } else {
+      closePrice = prevClose * (1 - DAILY_LIMIT);
+      lowPrice = closePrice;
+    }
+  }
+
+  const vol = 80000 + Math.random() * 200000 + (state.volRegime ? 150000 : 0);
+
+  const candle = {
+    o: +openPrice.toFixed(2),
+    h: +highPrice.toFixed(2),
+    l: +lowPrice.toFixed(2),
+    c: +closePrice.toFixed(2),
+    vol: +vol.toFixed(0),
+  };
+
+  state.candles.push(candle);
+  if (state.candles.length > MAX_CANDLES) state.candles.shift();
+
+  // T+1: unlock yesterday's purchases
+  state.availShares += state.todayBought;
+  state.todayBought = 0;
+
+  state.day++;
+  checkGameOver();
+  checkAlert(candle, prevClose);
+  renderAll();
+}
+
+function checkAlert(candle, prevClose) {
+  const changePct = (candle.c - prevClose) / prevClose;
+  if (changePct >= DAILY_LIMIT - 0.001) {
+    showAlert('🔴 涨停！涨幅达10%', 'limit-up');
+  } else if (changePct <= -DAILY_LIMIT + 0.001) {
+    showAlert('🟢 跌停！跌幅达10%', 'limit-down');
+  } else if (state.volRegime && Math.abs(changePct) > 0.04) {
+    showAlert('⚠️ 市场剧烈波动中', 'warning');
+  } else {
+    hideAlert();
+  }
+}
+
+function showAlert(msg, cls) {
+  const el = document.getElementById('alert-strip');
+  el.textContent = msg;
+  el.className = 'alert-strip ' + cls;
+  el.style.display = 'block';
+}
+
+function hideAlert() {
+  document.getElementById('alert-strip').style.display = 'none';
+}
+
+// ==================== TRADING ====================
+
+function doTrade(action, fraction) {
+  if (state.gameOver) return;
+
+  const price = curPrice();
+  const denom = fraction; // 2, 3, or 5
+
+  if (action === 'buy') {
+    const amount = state.cash / denom;
+    if (amount <= 10) return; // too small
+    let shares = Math.floor(amount / price / 100) * 100; // lot size 100
+    if (shares < 100) shares = Math.floor(amount / price);
+    if (shares <= 0) return;
+    const cost = shares * price;
+    if (cost > state.cash) {
+      shares = Math.floor(state.cash / price / 100) * 100;
+      if (shares <= 0) return;
+    }
+    const actualCost = shares * price;
+    if (actualCost > state.cash) return;
+
+    state.cash -= actualCost;
+    state.cash = Math.round(state.cash * 100) / 100;
+
+    // Update avg cost
+    if (state.shares > 0) {
+      const totalCost = state.avgCost * state.shares + actualCost;
+      state.shares += shares;
+      state.avgCost = totalCost / state.shares;
+    } else {
+      state.shares = shares;
+      state.avgCost = price;
+    }
+
+    // T+1 lock
+    state.todayBought += shares;
+
+    state.history.unshift({
+      day: state.day, action: 'buy', shares, price,
+      amount: +actualCost.toFixed(2),
+    });
+    if (state.history.length > 100) state.history.length = 100;
+
+  } else if (action === 'sell') {
+    if (state.availShares <= 0) return;
+    let shares = Math.floor(state.availShares / denom / 100) * 100;
+    if (shares < 100 && state.availShares >= 100) shares = Math.min(100, state.availShares);
+    if (shares <= 0) shares = Math.min(state.availShares, Math.floor(state.availShares / denom));
+    if (shares <= 0 || shares > state.availShares) return;
+
+    const revenue = shares * price;
+    const tax = revenue * STAMP_TAX; // 印花税
+    const netRevenue = revenue - tax;
+
+    state.cash += netRevenue;
+    state.cash = Math.round(state.cash * 100) / 100;
+    state.availShares -= shares;
+    state.shares -= shares;
+
+    if (state.shares <= 0) {
+      state.shares = 0;
+      state.avgCost = 0;
+      state.availShares = 0;
+    }
+
+    const profit = (price - state.avgCost) * shares;
+
+    state.history.unshift({
+      day: state.day, action: 'sell', shares, price,
+      amount: +netRevenue.toFixed(2), tax: +tax.toFixed(2), profit: +profit.toFixed(2),
+    });
+    if (state.history.length > 100) state.history.length = 100;
+  }
+
+  checkGameOver();
+  renderAll();
+}
+
+// ==================== GAME OVER CHECK ====================
+
+function checkGameOver() {
+  const nw = netWorth();
+  if (nw >= WIN_TARGET) {
+    state.gameOver = true;
+    state.gameResult = 'win';
+  } else if (nw <= LOSE_THRESHOLD) {
+    state.gameOver = true;
+    state.gameResult = 'lose';
+  }
+}
+
+// ==================== RENDER ====================
+
+function renderAll() {
+  renderTopBar();
+  renderStats();
+  renderChart();
+  renderPriceStrip();
+  renderHoldings();
+  renderTradeButtons();
+  renderLog();
+  if (state.gameOver) renderOverlay();
+}
+
+function renderTopBar() {
+  document.getElementById('day-badge').textContent = `第 ${state.day} 天`;
+  const nw = netWorth();
+  const pnl = totalPnl();
+  const badge = document.getElementById('net-badge');
+  badge.textContent = '¥' + nw.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  badge.className = 'net-badge ' + (pnl >= 0 ? 'up' : 'down'); // A-share: 红涨绿跌
+}
+
+function renderStats() {
+  document.getElementById('cash').textContent = state.cash.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  document.getElementById('holding-val').textContent = holdingValue().toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  const pnl = totalPnl();
+  const pnlEl = document.getElementById('total-pnl');
+  pnlEl.textContent = (pnl >= 0 ? '+' : '') + pnl.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  pnlEl.className = 'sv ' + (pnl > 0 ? 'red' : pnl < 0 ? 'green' : 'white');
+}
+
+function renderPriceStrip() {
+  const price = curPrice();
+  const prev = prevCandle();
+  const change = prev ? price - prev.c : 0;
+  const changePct = prev ? ((price - prev.c) / prev.c) * 100 : 0;
+  const isUp = change >= 0;
+  const c = lastCandle();
+
+  document.getElementById('cur-price').textContent = price.toFixed(2);
+  document.getElementById('cur-price').className = 'big-price ' + (isUp ? 'red' : 'green');
+  document.getElementById('change-info').textContent =
+    (isUp ? '+' : '') + change.toFixed(2) + ' (' + (isUp ? '+' : '') + changePct.toFixed(2) + '%)';
+  document.getElementById('change-info').className = 'change-info ' + (isUp ? 'red' : 'green');
+  document.getElementById('o-price').textContent = c.o.toFixed(2);
+  document.getElementById('h-price').textContent = c.h.toFixed(2);
+  document.getElementById('l-price').textContent = c.l.toFixed(2);
+}
+
+function renderHoldings() {
+  const hv = holdingValue();
+  document.getElementById('hold-shares').textContent = state.shares + ' 股';
+  document.getElementById('avail-shares').textContent = state.availShares + ' 股';
+  document.getElementById('avg-cost').textContent = state.shares > 0 ? state.avgCost.toFixed(2) : '-';
+  const hp = holdPnl();
+  const hpEl = document.getElementById('hold-pnl');
+  hpEl.textContent = state.shares > 0 ? ((hp >= 0 ? '+' : '') + hp.toLocaleString('zh-CN', { maximumFractionDigits: 0 })) : '-';
+  hpEl.className = 'hv ' + (hp > 0 ? 'red' : hp < 0 ? 'green' : 'white');
+
+  if (state.todayBought > 0) {
+    document.getElementById('locked-hint').style.display = 'flex';
+    document.getElementById('locked-shares').textContent = state.todayBought;
+  } else {
+    document.getElementById('locked-hint').style.display = 'none';
+  }
+}
+
+function renderTradeButtons() {
+  const price = curPrice();
+  const buyHalf = Math.floor(state.cash / 2 / price);
+  const buyThird = Math.floor(state.cash / 3 / price);
+  const buyFifth = Math.floor(state.cash / 5 / price);
+  const sellHalf = Math.floor(state.availShares / 2);
+  const sellThird = Math.floor(state.availShares / 3);
+  const sellFifth = Math.floor(state.availShares / 5);
+
+  document.getElementById('buy-half-sub').textContent = '≈' + buyHalf + '股 ¥' + (buyHalf * price).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  document.getElementById('buy-third-sub').textContent = '≈' + buyThird + '股 ¥' + (buyThird * price).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  document.getElementById('buy-fifth-sub').textContent = '≈' + buyFifth + '股 ¥' + (buyFifth * price).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  document.getElementById('sell-half-sub').textContent = '≈' + sellHalf + '股';
+  document.getElementById('sell-third-sub').textContent = '≈' + sellThird + '股';
+  document.getElementById('sell-fifth-sub').textContent = '≈' + sellFifth + '股';
+}
+
+function renderLog() {
+  const container = document.getElementById('log-list');
+  if (state.history.length === 0) {
+    container.innerHTML = '<div style="padding:20px;text-align:center;color:#484f58;font-size:13px;">暂无交易记录</div>';
+    return;
+  }
+  let html = '';
+  for (const h of state.history) {
+    const isBuy = h.action === 'buy';
+    html += `<div class="log-item">
+      <span>📅 D${h.day} <span class="${isBuy ? 'buy-tag' : 'sell-tag'}">${isBuy ? '买入' : '卖出'}</span> ${h.shares}股 @ ${h.price.toFixed(2)}</span>
+      <span>${isBuy ? '-' : '+'}¥${h.amount.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}${!isBuy && h.profit ? ' 盈亏' + (h.profit >= 0 ? '+' : '') + h.profit.toLocaleString('zh-CN', { maximumFractionDigits: 0 }) : ''}${!isBuy ? ' 税' + h.tax.toFixed(0) : ''}</span>
+    </div>`;
+  }
+  container.innerHTML = html;
+}
+
+// ==================== K-LINE CHART ====================
+
+function renderChart() {
+  const canvas = document.getElementById('chart');
+  const container = canvas.parentElement;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = container.getBoundingClientRect();
+  const w = rect.width - 8;
+  const h = 260;
+
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  const candles = state.candles;
+  if (candles.length < 2) return;
+
+  // Compute visible range — last 50 candles max
+  const N = Math.min(50, candles.length);
+  const visible = candles.slice(-N);
+  const startIdx = candles.length - N;
+
+  // Price range
+  let minPrice = Infinity, maxPrice = -Infinity;
+  for (const c of visible) {
+    if (c.l < minPrice) minPrice = c.l;
+    if (c.h > maxPrice) maxPrice = c.h;
+  }
+  // Add MA20 to range
+  const mas = computeMAs();
+  for (const v of mas.ma20.slice(-N)) { if (v && v < minPrice) minPrice = v; if (v && v > maxPrice) maxPrice = v; }
+  const priceRange = maxPrice - minPrice || 1;
+  minPrice -= priceRange * 0.05;
+  const pxRange = maxPrice - minPrice + priceRange * 0.05;
+  const chartH = h - 40; // leave room for volume
+
+  const padding = { left: 8, right: 8, top: 8 };
+
+  // Candlestick width
+  const candleSpace = (w - padding.left - padding.right) / N;
+  const candleW = Math.max(1, candleSpace * 0.6);
+  const gap = candleSpace - candleW;
+
+  // Draw grid
+  ctx.strokeStyle = '#21262d';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i < 5; i++) {
+    const y = padding.top + (chartH / 4) * i;
+    ctx.beginPath();
+    ctx.moveTo(padding.left, y);
+    ctx.lineTo(w - padding.right, y);
+    ctx.stroke();
+
+    // Price label
+    const priceLabel = maxPrice - (pxRange / 4) * i;
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '9px -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(priceLabel.toFixed(0), 2, y - 2);
+  }
+
+  // Draw candles and MAs
+  function toX(i) { return padding.left + (i + 0.5) * candleSpace; }
+  function toY(price) { return padding.top + (maxPrice - price) / pxRange * chartH; }
+
+  // Draw MAs
+  function drawMA(data, color, alpha) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i < N; i++) {
+      const v = data[startIdx + i];
+      if (v === null || v === undefined) { started = false; continue; }
+      const x = toX(i);
+      const y = toY(v);
+      if (!started) { ctx.moveTo(x, y); started = true; }
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  drawMA(mas.ma20, '#64b5f6', 0.6);
+  drawMA(mas.ma10, '#f06292', 0.7);
+  drawMA(mas.ma5, '#f0c060', 0.8);
+
+  // Draw candles
+  for (let i = 0; i < N; i++) {
+    const c = visible[i];
+    const x = toX(i);
+    const isUp = c.c >= c.o;
+    const color = isUp ? '#f85149' : '#3fb950'; // A-share: red up, green down
+
+    // Wick
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, toY(c.h));
+    ctx.lineTo(x, toY(c.l));
+    ctx.stroke();
+
+    // Body
+    const bodyTop = toY(Math.max(c.o, c.c));
+    const bodyH = Math.max(1, toY(Math.min(c.o, c.c)) - bodyTop);
+
+    if (isUp) {
+      ctx.fillStyle = color;
+    } else {
+      ctx.fillStyle = color;
+    }
+    ctx.fillRect(x - candleW / 2, bodyTop, candleW, bodyH);
+
+    // If limit hit, draw a mark
+    const prevC = i > 0 ? visible[i - 1].c : candles[startIdx + i - 1]?.c;
+    if (prevC) {
+      const chg = Math.abs((c.c - prevC) / prevC);
+      if (chg >= DAILY_LIMIT - 0.001) {
+        ctx.fillStyle = '#f0c060';
+        ctx.font = '8px -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(isUp ? '涨停' : '跌停', x, toY(c.h) - 3);
+      }
+    }
+  }
+
+  // Volume bars
+  const volH = h - chartH - padding.top;
+  const maxVol = Math.max(...visible.map(c => c.vol));
+  for (let i = 0; i < N; i++) {
+    const c = visible[i];
+    const x = toX(i);
+    const barH = (c.vol / maxVol) * volH;
+    const isUp = c.c >= c.o;
+    ctx.fillStyle = isUp ? '#f8514940' : '#3fb95040';
+    ctx.fillRect(x - candleW / 2, chartH + padding.top + volH - barH, candleW, barH);
+  }
+}
+
+function computeMAs() {
+  const closes = state.candles.map(c => c.c);
+  function ma(data, period) {
+    const result = [];
+    for (let i = 0; i < data.length; i++) {
+      if (i < period - 1) { result.push(null); continue; }
+      let sum = 0;
+      for (let j = i - period + 1; j <= i; j++) sum += data[j];
+      result.push(+(sum / period).toFixed(2));
+    }
+    return result;
+  }
+  return {
+    ma5: ma(closes, 5),
+    ma10: ma(closes, 10),
+    ma20: ma(closes, 20),
+  };
+}
+
+// ==================== OVERLAY ====================
+
+function renderOverlay() {
+  const overlay = document.getElementById('overlay');
+  const isWin = state.gameResult === 'win';
+  const nw = netWorth();
+  const pnl = totalPnl();
+  overlay.style.display = 'flex';
+  overlay.innerHTML = `
+    <div class="overlay-box ${isWin ? 'win' : 'lose'}">
+      <h2>${isWin ? '🏆 恭喜发财！' : '💸 爆仓出局！'}</h2>
+      <div class="sub">${isWin
+        ? `你在 ${state.day} 天内将 ¥${INITIAL_CASH.toLocaleString('zh-CN')} 变成了 ¥${nw.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`
+        : `你的资产跌破 ¥${LOSE_THRESHOLD.toLocaleString('zh-CN')}，被强制平仓`}</div>
+      <div class="ostats">
+        <div class="ostat"><div class="on ${pnl >= 0 ? 'red' : 'green'}" style="color:${pnl >= 0 ? '#f85149' : '#3fb950'}">${(pnl >= 0 ? '+' : '')}¥${pnl.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}</div><div class="ol">总盈亏</div></div>
+        <div class="ostat"><div class="on">${state.day}</div><div class="ol">交易天数</div></div>
+        <div class="ostat"><div class="on">${state.history.length}</div><div class="ol">交易次数</div></div>
+        <div class="ostat"><div class="on" style="color:${curPrice() >= INITIAL_PRICE ? '#f85149' : '#3fb950'}">${curPrice().toFixed(0)}</div><div class="ol">最终指数</div></div>
+      </div>
+      <button onclick="initGame(); document.getElementById('overlay').style.display='none';">🔄 再来一局</button>
+    </div>
+  `;
+}
+
+// ==================== ACTIONS ====================
+
+function nextDay() {
+  if (state.gameOver) return;
+  simulateDay();
+}
+
+function nextDays(n) {
+  if (state.gameOver) return;
+  for (let i = 0; i < n; i++) {
+    if (state.gameOver) break;
+    simulateDay();
+  }
+}
+
+// Handle resize
+window.addEventListener('resize', () => { if (!state.gameOver || state.day === 1) renderChart(); });
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); nextDay(); }
+  if (e.key === '1') doTrade('buy', 2);
+  if (e.key === '2') doTrade('buy', 3);
+  if (e.key === '3') doTrade('buy', 5);
+  if (e.key === '4') doTrade('sell', 2);
+  if (e.key === '5') doTrade('sell', 3);
+  if (e.key === '6') doTrade('sell', 5);
+});
+
+// Start
+initGame();
+</script>
+</body>
+</html>
